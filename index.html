@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Pong Multiplayer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a0a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      font-family: 'Courier New', monospace;
+      color: #fff;
+    }
+    h1 { font-size: 2rem; letter-spacing: 0.4em; margin-bottom: 12px; text-transform: uppercase; }
+    #info { font-size: 0.75rem; color: #555; margin-bottom: 20px; letter-spacing: 0.15em; }
+    canvas { border: 2px solid #222; border-radius: 4px; display: block; }
+    
+    #overlay {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(10, 10, 10, 0.95);
+      width: 100%;
+      height: 100%;
+    }
+    #overlay h2 { font-size: 1.6rem; letter-spacing: 0.2em; color: #fff; }
+    #overlay p { font-size: 0.85rem; color: #888; letter-spacing: 0.1em; text-align: center; }
+    
+    .btn-group { display: flex; gap: 10px; margin-top: 10px; }
+    #overlay button {
+      padding: 10px 20px;
+      background: #fff;
+      color: #000;
+      border: none;
+      border-radius: 3px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      font-weight: bold;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: background 0.15s;
+    }
+    #overlay button:hover { background: #ccc; }
+    
+    #codigoInput {
+      padding: 10px;
+      font-family: 'Courier New', monospace;
+      text-align: center;
+      text-transform: uppercase;
+      border: 1px solid #fff;
+      background: #222;
+      color: #fff;
+    }
+
+    /* Estilização da Lista de Salas */
+    #listaSalasContainer {
+      margin-top: 15px;
+      max-height: 150px;
+      overflow-y: auto;
+      width: 280px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sala-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px;
+      background: #111;
+      border: 1px solid #333;
+      border-radius: 3px;
+    }
+    .sala-item span { font-size: 0.8rem; }
+    .sala-item button {
+      padding: 4px 8px !important;
+      font-size: 0.75rem !important;
+    }
+    .sala-item button:disabled {
+      background: #333 !important;
+      color: #555 !important;
+      cursor: not-allowed;
+    }
+
+    .wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+  </style>
+</head>
+<body>
+  <h1>PONG</h1>
+  <div id="info">W/S ou ↑/↓ para mover · Multiplayer Online</div>
+  
+  <div class="wrap">
+    <canvas id="c" width="800" height="600"></canvas>
+    
+    <div id="overlay">
+      <h2 id="ol-title">LOBBY</h2>
+      <p id="ol-sub">Conectando ao servidor...</p>
+      
+      <div id="lobby-controls" style="display: none; flex-direction: column; align-items: center; gap: 10px;">
+          <div class="btn-group">
+              <button onclick="criarSala()">Criar Sala</button>
+              <button onclick="solicitarListaSalas()">Listar Salas</button>
+          </div>
+          <p>OU ENTRAR POR CÓDIGO</p>
+          <div class="btn-group">
+              <input type="text" id="codigoInput" placeholder="CÓDIGO" maxlength="8" size="10">
+              <button onclick="entrarSala(document.getElementById('codigoInput').value)">Entrar</button>
+          </div>
+
+          <div id="listaSalasContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const olSub = document.getElementById('ol-sub');
+    const lobbyControls = document.getElementById('lobby-controls');
+    const listaSalasContainer = document.getElementById('listaSalasContainer');
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const PADDLE_W = 12;
+    const PADDLE_H = 90;
+
+    let gameState = {
+        ball: { x: W/2, y: H/2, size: 10, trail: [] },
+        p1: { x: 24, y: H/2 - PADDLE_H/2, w: PADDLE_W, h: PADDLE_H, score: 0 },
+        p2: { x: W - 24 - PADDLE_W, y: H/2 - PADDLE_H/2, w: PADDLE_W, h: PADDLE_H, score: 0 },
+        status: 'lobby'
+    };
+
+    // Altere para o IP do seu PC se for testar no telemóvel/celular
+    const socket = new WebSocket("ws://localhost:8080/game-connect");
+
+    socket.onopen = () => {
+        olSub.textContent = "Servidor Online. Escolha uma opção:";
+        lobbyControls.style.display = "flex";
+    };
+
+    socket.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+
+        // Tratamento da resposta do seu novo "BUSCAR_SALAS"
+        if (msg.tipo === "LISTA_SALAS") {
+            renderizarListaSalas(msg.salas);
+        }
+        else if (msg.tipo === "SALA_CRIADA") {
+            olSub.innerHTML = `Aguardando oponente...<br><span style="color:#00ff00; font-size:1.2rem;">CÓDIGO: ${msg.codigo}</span>`;
+            listaSalasContainer.innerHTML = ""; // Limpa a lista
+            lobbyControls.querySelector('.btn-group').style.display = "none";
+        } 
+        else if (msg.tipo === "JOGADOR_ENTROU") {
+            olSub.textContent = "Iniciando partida...";
+        }
+        else if (msg.tipo === "ERRO") {
+            alert(msg.mensagem);
+        }
+        else if (msg.type === "ATUALIZAR_JOGO") { 
+            gameState.status = 'playing';
+            overlay.style.display = 'none';
+            
+            gameState.ball.trail.push({ x: gameState.ball.x, y: gameState.ball.y });
+            if (gameState.ball.trail.length > 10) gameState.ball.trail.shift();
+
+            gameState.ball.x = msg.ballX;
+            gameState.ball.y = msg.ballY;
+            gameState.p1.y = msg.p1Y;
+            gameState.p2.y = msg.p2Y;
+            gameState.p1.score = msg.p1Score;
+            gameState.p2.score = msg.p2Score;
+        }
+        else if (msg.type === "FIM_DE_JOGO") {
+            gameState.status = 'over';
+            document.getElementById('ol-title').textContent = "FIM DE JOGO";
+            olSub.textContent = `Vencedor: ${msg.vencedor}`;
+            lobbyControls.style.display = "flex";
+            overlay.style.display = 'flex';
+        }
+        else if (msg.type === "OPONENTE_DESCONECTOU") {
+            gameState.status = 'over';
+            document.getElementById('ol-title').textContent = "CONEXÃO PERDIDA";
+            olSub.textContent = "O oponente saiu da partida.";
+            lobbyControls.style.display = "flex";
+            overlay.style.display = 'flex';
+        }
+    };
+
+    // ==========================================
+    // FUNÇÕES DO LOBBY
+    // ==========================================
+    function criarSala() {
+        socket.send(JSON.stringify({ type: "CRIAR_SALA", player: { nome: "Host" } }));
+    }
+
+    function entrarSala(codigo) {
+        if(codigo) {
+            socket.send(JSON.stringify({ type: "ENTRAR_SALA", codeRoom: codigo, player: { nome: "Visitante" } }));
+        }
+    }
+
+    function solicitarListaSalas() {
+        socket.send(JSON.stringify({ type: "BUSCAR_SALAS" }));
+    }
+
+    // Reconstrói visualmente os botões das salas recebidas do Java
+    function renderizarListaSalas(salas) {
+        listaSalasContainer.innerHTML = ""; // Reseta a lista antiga
+
+        if (salas.length === 0) {
+            listaSalasContainer.innerHTML = "<p style='font-size:0.75rem; color:#444;'>Nenhuma sala ativa.</p>";
+            return;
+        }
+
+        salas.forEach(sala => {
+            const item = document.createElement('div');
+            item.className = 'sala-item';
+            
+            const estaCheia = sala.playersCount >= 2;
+            const textoBotao = estaCheia ? "CHEIA" : "ENTRAR";
+
+            item.innerHTML = `
+                <div>
+                    <span>${sala.codeGameRoom}</span>
+                    <br>
+                    <small style="color: #666; font-size:0.65rem;">Jogadores: ${sala.playersCount}/2</small>
+                </div>
+                <button onclick="entrarSala('${sala.codeGameRoom}')" ${estaCheia ? 'disabled' : ''}>
+                    ${textoBotao}
+                </button>
+            `;
+            listaSalasContainer.appendChild(item);
+        });
+    }
+
+    // ==========================================
+    // JOYSTICK FLUIDO
+    // ==========================================
+    let currentDir = "STOP";
+    const keys = { w: false, s: false, ArrowUp: false, ArrowDown: false };
+
+    function sendDirection(dir) {
+        if (currentDir !== dir) {
+            socket.send(JSON.stringify({ type: "MOVER_RAQUETE", direction: dir }));
+            currentDir = dir;
+        }
+    }
+
+    document.addEventListener('keydown', e => {
+        if (gameState.status !== 'playing') return;
+        keys[e.key] = true;
+        if (keys['ArrowUp'] || keys['w'] || keys['W']) sendDirection("CIMA");
+        else if (keys['ArrowDown'] || keys['s'] || keys['S']) sendDirection("BAIXO");
+    });
+
+    document.addEventListener('keyup', e => {
+        if (gameState.status !== 'playing') return;
+        keys[e.key] = false;
+        if (keys['ArrowUp'] || keys['w'] || keys['W']) sendDirection("CIMA");
+        else if (keys['ArrowDown'] || keys['s'] || keys['S']) sendDirection("BAIXO");
+        else sendDirection("STOP");
+    });
+
+    // ==========================================
+    // RENDERIZAÇÃO
+    // ==========================================
+    function drawRect(x, y, w, h, color = '#fff') {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
+
+    function drawDashedLine() {
+      ctx.setLineDash([10, 14]);
+      ctx.strokeStyle = '#222';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 0);
+      ctx.lineTo(W / 2, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      drawDashedLine();
+      
+      ctx.fillStyle = '#333';
+      ctx.font = 'bold 64px Courier New';
+      ctx.textAlign = 'right';
+      ctx.fillText(gameState.p1.score, W / 2 - 40, 76);
+      ctx.textAlign = 'left';
+      ctx.fillText(gameState.p2.score, W / 2 + 40, 76);
+
+      drawRect(gameState.p1.x, gameState.p1.y, gameState.p1.w, gameState.p1.h, '#e0e0e0');
+      drawRect(gameState.p2.x, gameState.p2.y, gameState.p2.w, gameState.p2.h, '#e0e0e0');
+
+      if (gameState.status === 'playing') {
+          const b = gameState.ball;
+          b.trail.forEach((t, i) => {
+            const alpha = (i / b.trail.length) * 0.35;
+            ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+            const s = b.size * (i / b.trail.length) * 0.8;
+            ctx.fillRect(t.x - s / 2, t.y - s / 2, s, s);
+          });
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(b.x - b.size / 2, b.y - b.size / 2, b.size, b.size);
+      }
+    }
+
+    function loop() {
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
