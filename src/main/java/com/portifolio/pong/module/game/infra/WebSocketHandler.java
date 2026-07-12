@@ -14,6 +14,7 @@ import com.portifolio.pong.module.room.application.RoomManager;
 import com.portifolio.pong.module.room.application.dto.GameMessageDto;
 import com.portifolio.pong.module.room.application.dto.RoomDto;
 import com.portifolio.pong.module.room.domain.Room;
+import com.portifolio.pong.module.room.domain.DuplicateNameException;
 import com.portifolio.pong.module.room.domain.ThereIsNoSpaceException;
 
 @Component
@@ -67,7 +68,7 @@ public class WebSocketHandler extends TextWebSocketHandler {
                 }
             }
 
-        } catch (ThereIsNoSpaceException e) {
+        } catch (DuplicateNameException | ThereIsNoSpaceException e) {
             session.sendMessage(new TextMessage("{\"tipo\": \"ERRO\", \"mensagem\": \"" + e.getMessage() + "\"}"));
         } catch (Exception e) {
             System.err.println("Erro inesperado no WebSocket: " + e.getMessage());

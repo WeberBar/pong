@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 
 import com.portifolio.pong.module.player.domain.Player;
+import com.portifolio.pong.module.room.domain.DuplicateNameException;
 import com.portifolio.pong.module.room.domain.Room;
 import com.portifolio.pong.module.room.domain.ThereIsNoSpaceException;
 
@@ -38,12 +39,19 @@ public class RoomManager {
     public boolean joinRoom(String roomCode, String sessionId, String playerName) {
         if (activeRooms.containsKey(roomCode)) {
             Room room = activeRooms.get(roomCode);
+
+            boolean nameInUse = room.getPlayers().values().stream()
+                .anyMatch(p -> p.getNome().equalsIgnoreCase(playerName));
+            if (nameInUse) {
+                throw new DuplicateNameException("Este nome já está em uso nesta sala");
+            }
+
             Player guestPlayer = new Player(playerName, 764);
-            
+
             if (!room.addPlayer(sessionId, guestPlayer)) {
                 throw new ThereIsNoSpaceException("A Sala já está lotada");
             }
-            
+
             playerRooms.put(sessionId, roomCode);
             return true;
         }

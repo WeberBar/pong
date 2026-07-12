@@ -1,6 +1,6 @@
 # Pong Multiplayer
 
-Backend de um jogo de Pong multiplayer em tempo real, construído com **Spring Boot** e **WebSocket**.
+Jogo de Pong multiplayer em tempo real com frontend integrado, construído com **Spring Boot** e **WebSocket**.
 
 ## Tecnologias
 
@@ -18,36 +18,41 @@ Backend de um jogo de Pong multiplayer em tempo real, construído com **Spring B
 ./mvnw spring-boot:run
 ```
 
-O servidor sobe na porta padrão `8080`. O endpoint WebSocket fica em:
+Acesse o jogo em `http://localhost:8080`. O endpoint WebSocket fica em `ws://localhost:8080/game-connect`.
 
-```
-ws://localhost:8080/game-connect
-```
+## Como jogar
+
+1. Abra `http://localhost:8080` no browser
+2. Digite seu nome
+3. **Criar Sala** — gera um código para compartilhar com o adversário
+4. **Listar Salas** — veja as salas abertas e entre em uma
+5. **Entrar por código** — cole o código recebido e clique em Entrar
+6. Controles: `W / S` ou `↑ / ↓` para mover a raquete
 
 ## Protocolo de mensagens
 
-A comunicação é feita via JSON. O cliente envia e recebe mensagens no seguinte formato:
+A comunicação é feita via JSON.
 
 ### Cliente → Servidor
 
-| `type`          | Campos adicionais                        | Descrição                        |
-|-----------------|------------------------------------------|----------------------------------|
-| `CRIAR_SALA`    | `player: { nome }`                       | Cria uma nova sala               |
-| `ENTRAR_SALA`   | `codeRoom`, `player: { nome }`           | Entra em uma sala existente      |
-| `BUSCAR_SALAS`  | —                                        | Lista as salas disponíveis       |
+| `type`          | Campos adicionais                         | Descrição                        |
+|-----------------|-------------------------------------------|----------------------------------|
+| `CRIAR_SALA`    | `player: { nome }`                        | Cria uma nova sala               |
+| `ENTRAR_SALA`   | `codeRoom`, `player: { nome }`            | Entra em uma sala existente      |
+| `BUSCAR_SALAS`  | —                                         | Lista as salas disponíveis       |
 | `MOVER_RAQUETE` | `direction: "CIMA" \| "BAIXO" \| "STOP"` | Move a raquete do jogador        |
 
 ### Servidor → Cliente
 
-| `type`                | Descrição                                         |
-|-----------------------|---------------------------------------------------|
-| `SALA_CRIADA`         | Confirmação com o código da sala criada           |
-| `JOGADOR_ENTROU`      | Confirmação de entrada na sala                    |
-| `LISTA_SALAS`         | Array `salas` com código e número de jogadores    |
-| `ATUALIZAR_JOGO`      | Estado do jogo a cada ~16ms (60 FPS)              |
-| `FIM_DE_JOGO`         | Fim da partida com o nome do `vencedor`           |
-| `OPONENTE_DESCONECTOU`| Notificação quando o adversário sai               |
-| `ERRO`                | Mensagem de erro (ex: sala lotada)                |
+| `type`                 | Descrição                                      |
+|------------------------|------------------------------------------------|
+| `SALA_CRIADA`          | Confirmação com o código da sala criada        |
+| `JOGADOR_ENTROU`       | Confirmação de entrada na sala                 |
+| `LISTA_SALAS`          | Array `salas` com código e número de jogadores |
+| `ATUALIZAR_JOGO`       | Estado do jogo a cada ~16ms (60 FPS)           |
+| `FIM_DE_JOGO`          | Fim da partida com o nome do `vencedor`        |
+| `OPONENTE_DESCONECTOU` | Notificação quando o adversário sai            |
+| `ERRO`                 | Mensagem de erro (ex: sala lotada)             |
 
 **Exemplo de payload `ATUALIZAR_JOGO`:**
 ```json
@@ -76,19 +81,27 @@ A comunicação é feita via JSON. O cliente envia e recebe mensagens no seguint
 ```
 src/main/java/com/portifolio/pong/
 ├── config/
-│   ├── WebSocketConfig.java     # Registra o endpoint /game-connect
-│   └── WebSocketHandler.java    # Roteamento de mensagens WebSocket
-└── module/
-    ├── ball/domain/Ball.java    # Física da bola
-    ├── player/domain/Player.java# Movimento e estado da raquete
-    ├── game/application/
-    │   └── GameEngine.java      # Game loop a 60 FPS (@Scheduled 16ms)
-    └── room/
-        ├── domain/Room.java
-        └── application/
-            ├── RoomManager.java         # Gerencia salas e jogadores
-            ├── GeneratorCodeRoom.java   # Gera código único de sala
-            └── GameMessageDto.java      # DTO de entrada WebSocket
+│   ├── AppConfig.java           # Bean do ObjectMapper
+│   └── WebSocketConfig.java     # Registra o endpoint /game-connect
+├── module/
+│   ├── ball/domain/Ball.java    # Física da bola
+│   ├── player/domain/Player.java# Movimento e estado da raquete
+│   ├── game/
+│   │   ├── application/GameEngine.java  # Game loop a 60 FPS (@Scheduled 16ms)
+│   │   └── infra/WebSocketHandler.java  # Roteamento de mensagens WebSocket
+│   └── room/
+│       ├── domain/
+│       │   ├── Room.java
+│       │   └── ThereIsNoSpaceException.java
+│       └── application/
+│           ├── dto/
+│           │   ├── GameMessageDto.java  # DTO de entrada WebSocket
+│           │   └── RoomDto.java         # DTO de listagem de salas
+│           ├── RoomManager.java         # Gerencia salas e jogadores
+│           └── GeneratorCodeRoom.java   # Gera código único de sala
+└── PongApplication.java
+
+src/main/resources/static/index.html    # Frontend do jogo
 ```
 
 ## Testando com wscat
